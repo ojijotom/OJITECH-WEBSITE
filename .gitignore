@@ -1,9 +1,23 @@
+# Environment secrets
 .env
 .env.*
 !.env.example
 assets/.env
+backend/.env
+
+# Python
 __pycache__/
 *.py[cod]
+*.pyo
+*.pyd
 myvenv/
 venv/
-db.sqlite3
+.venv/
+
+# Database files
+*.sqlite3
+*.db
+
+# Django
+staticfiles/
+media/
