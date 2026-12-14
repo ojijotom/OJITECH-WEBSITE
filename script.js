@@ -4,6 +4,8 @@
    Technology Without Boundaries
 ======================================== */
 
+const API_BASE_URL = "http://127.0.0.1:8000/api";
+
 
 /* ========================================
    1. MOBILE NAVIGATION
@@ -21,32 +23,22 @@ function closeMobileMenu() {
 }
 
 if (menuToggle && navLinks) {
-
     menuToggle.addEventListener("click", () => {
-
         const isOpen = navLinks.classList.toggle("open");
 
         menuToggle.setAttribute("aria-expanded", String(isOpen));
         menuToggle.textContent = isOpen ? "✕" : "☰";
-
     });
 
-    // Close menu after selecting a navigation link
     navLinks.querySelectorAll("a").forEach(link => {
-
         link.addEventListener("click", closeMobileMenu);
-
     });
 
-    // Close menu when Escape is pressed
     document.addEventListener("keydown", event => {
-
         if (event.key === "Escape") {
             closeMobileMenu();
         }
-
     });
-
 }
 
 
@@ -62,7 +54,88 @@ if (yearElement) {
 
 
 /* ========================================
-   3. CONTACT FORM - WHATSAPP
+   3. LOAD SERVICES FROM DJANGO API
+======================================== */
+
+const serviceSelect = document.getElementById("service");
+
+async function loadServices() {
+    if (!serviceSelect) return;
+
+    try {
+        const response = await fetch(`${API_BASE_URL}/services/`);
+
+        if (!response.ok) {
+            throw new Error("Unable to load services.");
+        }
+
+        const data = await response.json();
+
+        serviceSelect.replaceChildren();
+
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = "Select a service";
+        serviceSelect.appendChild(placeholder);
+
+        data.forEach(service => {
+            const option = document.createElement("option");
+
+            option.value = service.slug;
+            option.textContent = service.title;
+
+            serviceSelect.appendChild(option);
+        });
+
+        if (data.length === 0) {
+            placeholder.textContent = "No services currently available";
+        }
+
+    } catch (error) {
+        console.error("Services API error:", error);
+
+        serviceSelect.replaceChildren();
+
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = "Unable to load services";
+
+        serviceSelect.appendChild(option);
+    }
+}
+
+loadServices();
+
+
+/* ========================================
+   4. LOAD PROJECTS FROM DJANGO API
+======================================== */
+
+async function loadProjects() {
+    try {
+        const response = await fetch(`${API_BASE_URL}/projects/`);
+
+        if (!response.ok) {
+            throw new Error("Unable to load projects.");
+        }
+
+        const projects = await response.json();
+
+        console.log("OJITECH projects loaded:", projects);
+
+        // Project rendering will be added after
+        // we prepare the projects section in HTML.
+
+    } catch (error) {
+        console.error("Projects API error:", error);
+    }
+}
+
+loadProjects();
+
+
+/* ========================================
+   5. CONTACT FORM - DJANGO API
 ======================================== */
 
 const contactForm = document.getElementById("contactForm");
@@ -70,53 +143,94 @@ const formStatus = document.getElementById("formStatus");
 
 if (contactForm) {
 
-    contactForm.addEventListener("submit", event => {
+    contactForm.addEventListener("submit", async event => {
 
         event.preventDefault();
 
         const name = document.getElementById("name")?.value.trim();
         const email = document.getElementById("email")?.value.trim();
-        const service = document.getElementById("service")?.value;
+        const service = serviceSelect?.value;
         const message = document.getElementById("message")?.value.trim();
 
-        // Validate required information
         if (!name || !email || !service || !message) {
-
             if (formStatus) {
-                formStatus.textContent = "Please complete all fields.";
+                formStatus.textContent =
+                    "Please complete all fields and select a service.";
             }
-
             return;
         }
 
-        // OJITECH WhatsApp contact
-        const whatsappNumber = "254721956607";
+        const selectedService = serviceSelect.options[
+            serviceSelect.selectedIndex
+        ].textContent;
 
-        const whatsappMessage = `
-Hello OJITECH,
+        const enquiryData = {
+            name: name,
+            email: email,
+            service: service,
+            subject: `Project enquiry: ${selectedService}`,
+            message: message
+        };
 
-My name is ${name}.
+        const submitButton = contactForm.querySelector(
+            'button[type="submit"]'
+        );
 
-Email: ${email}
+        try {
 
-Service required: ${service}
+            if (submitButton) {
+                submitButton.disabled = true;
+                submitButton.textContent = "Submitting...";
+            }
 
-Project details:
-${message}
+            if (formStatus) {
+                formStatus.textContent = "Submitting your enquiry...";
+            }
 
-I would like to discuss this project with OJITECH.
-        `.trim();
+            const response = await fetch(`${API_BASE_URL}/enquiries/`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(enquiryData)
+            });
 
-        const whatsappURL =
-            `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(whatsappMessage)}`;
+            const result = await response.json();
 
-        if (formStatus) {
-            formStatus.textContent =
-                "Your enquiry is ready. Please complete it in WhatsApp.";
+            if (!response.ok) {
+                const errorMessage = Object.entries(result)
+                    .map(([field, errors]) =>
+                        `${field}: ${Array.isArray(errors) ? errors.join(", ") : errors}`
+                    )
+                    .join(" | ");
+
+                throw new Error(errorMessage || "Enquiry submission failed.");
+            }
+
+            if (formStatus) {
+                formStatus.textContent =
+                    "Thank you! Your enquiry has been received successfully.";
+            }
+
+            contactForm.reset();
+
+        } catch (error) {
+
+            console.error("Enquiry submission error:", error);
+
+            if (formStatus) {
+                formStatus.textContent =
+                    error.message || "Something went wrong. Please try again.";
+            }
+
+        } finally {
+
+            if (submitButton) {
+                submitButton.disabled = false;
+                submitButton.textContent = "Prepare My Enquiry ↗";
+            }
+
         }
-
-        // Open WhatsApp in a new tab
-        window.open(whatsappURL, "_blank", "noopener,noreferrer");
 
     });
 
@@ -124,7 +238,7 @@ I would like to discuss this project with OJITECH.
 
 
 /* ========================================
-   4. SMOOTH SCROLLING
+   6. SMOOTH SCROLLING
 ======================================== */
 
 const prefersReducedMotion = window.matchMedia(
@@ -156,7 +270,7 @@ document.querySelectorAll('a[href^="#"]').forEach(link => {
 
 
 /* ========================================
-   5. PROFESSIONAL SCROLL REVEAL
+   7. PROFESSIONAL SCROLL REVEAL
 ======================================== */
 
 const revealElements = document.querySelectorAll(
@@ -168,7 +282,6 @@ if (
     !("IntersectionObserver" in window)
 ) {
 
-    // Display content immediately when animations are disabled
     revealElements.forEach(element => {
         element.classList.add("active");
     });
